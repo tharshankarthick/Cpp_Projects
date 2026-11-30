@@ -1,0 +1,42 @@
+# C++ & Build Artifacts
+*.exe
+*.out
+*.app
+*.manifest
+*.o
+*.obj
+*.lib
+*.a
+*.dll
+*.so
+*.dylib
+
+# CMake & Qt Build Directories
+build/
+EMS/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.cmake
+EMS_autogen/
+*_autogen/
+
+# Qt & Qt Creator Files
+*.user
+*.user.*
+.qtcreator/
+.qtc_clangd/
+.qt/
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+
+# Editor & IDE settings
+.vscode/
+.idea/
+
+# OS-specific
+Thumbs.db
+Desktop.ini
+.DS_Store
