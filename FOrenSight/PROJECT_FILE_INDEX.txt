@@ -1,0 +1,106 @@
+ForenSight — Project File Index
+=================================
+
+Build & Project Configuration
+-----------------------------
+CMakeLists.txt
+    CMake build definition (C++17, Qt 6 Widgets/Sql/Concurrent/Test).
+    Defines static library `core`, GUI executable `ForenSight`, and
+    test executables `tests_core` and `tests_ui`.
+
+Application Entry Point
+-----------------------
+src/main.cpp
+    Initializes QApplication, resolves AppDataLocation, opens SQLite
+    database (`forensight.db`), and launches MainWindow.
+
+Core Forensic Engine (`src/core/`)
+----------------------------------
+src/core/Evidence.h
+    Public declarations for hashing, working-copy creation, buffered
+    pattern search, CSV escaping, magic signature detection, and
+    structured metadata analysis (`SignatureMatch`, `MetadataInfo`).
+src/core/Evidence.cpp
+    Implements SHA-256 streaming hash, verified read-only working-copy
+    creation (`makeCopy`), formula-injection-safe CSV escaping, 1 MB
+    chunked search with overlap handling, 20+ binary file signature
+    detection, extension-vs-signature mismatch checks, and human-readable
+    size formatting.
+src/core/Exif.cpp
+    Bounds-checked TIFF/JPEG EXIF parser supporting little- and big-endian
+    byte order, ExifIFD traversal with cycle protection (`QSet`), GPS
+    presence detection, image dimensions, orientation, and ASCII tags.
+
+Database Layer (`src/database/`)
+--------------------------------
+src/database/Database.h
+    Data structs (`CaseRecord`, `DashboardStats`) and API declarations
+    for schema setup, prepared statements, case CRUD, audit logging,
+    and report history.
+src/database/Database.cpp
+    SQLite connection management with `PRAGMA foreign_keys = ON`,
+    automatic backward-compatible column migrations (`ensureColumn`),
+    transactional case creation/deletion, auto-generated `FS-YYYY-NNNN`
+    case codes, and live dashboard aggregation queries.
+
+Report Generation (`src/reports/`)
+----------------------------------
+src/reports/Report.h
+    Public declarations for CSV, PDF, and SHA-256 manifest exports.
+src/reports/Report.cpp
+    Atomic `QSaveFile`-backed generators:
+    - `manifest()` : standard SHA-256 hash manifest
+    - `csv()`      : sectioned, formula-injection-safe CSV export
+    - `pdf()`      : styled A4 HTML-to-PDF report via QPdfWriter
+
+User Interface (`src/ui/`)
+--------------------------
+src/ui/Theme.h
+    Centralized dark-theme color constants, Qt StyleSheet (QSS), and
+    custom-painted `Theme::IntegrityDonut` chart widget.
+src/ui/CaseDialog.h / src/ui/CaseDialog.cpp
+    Modal dialog for creating and editing investigation cases with
+    input validation (title, investigator, description, optional status).
+src/ui/MainWindow.h
+    Main application window class declaration, page builders, action
+    handlers, models, and widget pointers.
+src/ui/Layout.cpp
+    Builds the application shell (sidebar with custom logo, navigation
+    sections, top bar with breadcrumbs & active case selector) and all
+    9 module pages (Dashboard, Case Management, Evidence Manager,
+    Investigation Timeline, Metadata Analyzer, Hash & Integrity,
+    Hex Viewer, Reports, Settings).
+src/ui/MainWindow.cpp
+    Implements case refresh, KPI updates, case creation, single-file
+    import, hash verification, metadata inspection, and CSV export.
+src/ui/Tools.cpp
+    Implements background worker helper (`QtConcurrent::run`), recursive
+    folder import, case edit/toggle/delete, read-only Hex Viewer paging
+    and search, standalone SHA-256 calculator, file-to-file comparison,
+    SHA-256 manifest export, and PDF report export.
+src/ui/Extras.cpp
+    Synchronizes dashboard integrity bars/donut, active case card,
+    selected-evidence detail panel, structured Metadata Analyzer tables,
+    verification history, and report history.
+
+Tests (`tests/`)
+----------------
+tests/test_core.cpp
+    Unit tests (Qt Test) for SHA-256 NIST vectors, empty/missing files,
+    cross-chunk search, signature mismatch detection, EXIF parsing,
+    CSV escaping, and SQLite CRUD/foreign-key enforcement.
+tests/test_ui.cpp
+    End-to-end UI test (Qt Test) exercising all 9 pages, metadata
+    analysis, hash verification, CSV/PDF/manifest export, hex search,
+    safeguarded case deletion, and capturing `dashboard.png`.
+
+Documentation & Assets
+----------------------
+README.md
+    Project overview, module summary, build/test instructions, limits.
+docs/dashboard.png
+    Native Windows screenshot of the redesigned ForenSight dashboard.
+FORENSIGHT_COMPLETE_LEARNING_GUIDE.txt
+    Student-oriented architectural and code walkthrough.
+PROJECT_FILE_INDEX.txt
+    This file.

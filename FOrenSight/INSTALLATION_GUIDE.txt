@@ -1,0 +1,8 @@
+1. Run the Qt online installer. Select Qt 6 (6.4 or newer) MinGW 64-bit, Qt Creator, MinGW, CMake, Ninja.
+2. Unzip into a short path, e.g. C:\dev\ForenSight.
+3. Qt Creator > Open File or Project > CMakeLists.txt > choose the Desktop Qt 6 MinGW kit.
+4. Ctrl+B to build, Ctrl+R to run.
+ERRORS
+"Could not find Qt6": wrong kit, or Qt 6 not installed for that compiler.
+"Driver not loaded": the qsqlite plugin is missing from the Qt installation.
+Missing DLL outside Qt Creator: run windeployqt ForenSight.exe in the build folder.

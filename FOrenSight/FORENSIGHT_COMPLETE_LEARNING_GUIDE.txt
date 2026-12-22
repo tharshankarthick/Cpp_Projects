@@ -1,0 +1,143 @@
+ForenSight — Complete Learning Guide (C++17 / Qt 6 / SQLite)
+==============================================================
+
+This guide explains how the redesigned ForenSight application works
+internally so you can study, explain, and extend every part of it.
+
+1. Architecture Overview
+------------------------
+ForenSight separates responsibilities into four clear layers:
+
+  UI Layer (src/ui/)
+      Displays data, collects user input, and dispatches actions.
+      Contains no raw SQLite schema code or byte-level parsing.
+         |
+         v
+  Core Engine (src/core/)          Database Layer (src/database/)
+      SHA-256 hashing                  SQLite connection & migrations
+      Verified working copies          Prepared statements & transactions
+      Magic signatures & EXIF          Case CRUD & audit logging
+      Buffered hex search              Live dashboard aggregations
+         |                                |
+         +---------------+----------------+
+                         v
+              Report Layer (src/reports/)
+                  Atomic CSV, A4 PDF, and SHA-256 manifest exports
+
+CMake compiles `src/core/`, `src/database/`, and `src/reports/` into a
+reusable static library called `core`. Both `ForenSight` (the GUI app)
+and `tests_core` / `tests_ui` link against `core`.
+
+2. Startup Flow (`src/main.cpp`)
+--------------------------------
+1. Creates `QApplication` and sets the app name to `"ForenSight"`.
+2. Finds the user's persistent data directory via
+   `QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)`
+   and ensures it exists with `QDir().mkpath(dir)`.
+3. Opens `forensight.db` with `Database::open(...)`. On failure, shows
+   a `QMessageBox::critical` dialog and exits cleanly.
+4. Constructs `MainWindow(dir + "/evidence")` and calls `show()`.
+
+3. SQLite Database & Safe Migrations (`src/database/Database.cpp`)
+------------------------------------------------------------------
+Tables:
+  - `cases`            : id, case_code (FS-YYYY-NNNN), title, investigator,
+                         description, status, created_at, updated_at
+  - `evidence`         : id, case_id (FK -> cases), original, copy, size,
+                         type, source, sha256, imported_at, original_modified_at
+  - `analysis_results` : id, evidence_id (FK -> evidence ON DELETE CASCADE),
+                         kind ('metadata' | 'verify'), detail, at
+  - `audit_logs`       : id, case_id (FK -> cases), event_type, event,
+                         evidence_id, at
+  - `reports`          : id, case_id (FK -> cases ON DELETE CASCADE),
+                         format ('CSV' | 'PDF'), path, created_at
+
+Key practices used:
+  - `PRAGMA foreign_keys = ON` enforces referential integrity.
+  - `Database::run()` uses `QSqlQuery::prepare()` and `addBindValue()`
+    (prepared statements) to prevent SQL injection.
+  - `ensureColumn()` checks `db.record(table).contains(col)` before
+    running `ALTER TABLE`, safely upgrading older databases without
+    losing existing records.
+  - `createCase()` and `deleteCaseWithCopies()` wrap multi-step writes
+    inside `db.transaction()` / `db.commit()` / `db.rollback()`.
+
+4. Evidence Import & SHA-256 (`src/core/Evidence.cpp`)
+------------------------------------------------------
+- `Evidence::sha256(path, error)` reads the file in 1 MB chunks
+  (`1 << 20`) and feeds each chunk into `QCryptographicHash(Sha256)`.
+  It checks the atomic flag `Evidence::cancelled` between chunks so
+  long hashes can be cancelled from the progress dialog.
+- `Evidence::makeCopy(original, dir, &hash, &error)`:
+  1. Computes SHA-256 of the original file.
+  2. Copies the file into the app's evidence workspace with a UUID
+     prefix so filenames never collide.
+  3. Re-hashes the copy and confirms `copyHash == originalHash`.
+     If it differs, the copy is immediately deleted and an error is returned.
+  4. Marks the working copy read-only (`QFileDevice::ReadOwner`).
+  Original evidence is never modified.
+
+5. Metadata, Magic Signatures & EXIF (`Evidence.cpp`, `Exif.cpp`)
+-----------------------------------------------------------------
+- `detectSignature(path)` reads the first 64 bytes and matches known
+  binary magic headers (PNG, JPEG, GIF, BMP, TIFF, PDF, ZIP/Office,
+  7-Zip, RAR, GZIP, SQLite, PE/EXE, ELF, MP3, OGG, FLAC, MP4/MOV,
+  OLE2, WAV/AVI/WebP).
+- `analyzeMetadata(copy, original)` compares the file extension against
+  the detected binary signature using compatible extension groups
+  (e.g., `docx`/`xlsx`/`zip` are all valid ZIP containers). Mismatches
+  are flagged as anomalies for manual review.
+- Timestamps are explicitly labeled as `[OS metadata]` (filesystem) vs
+  `[Embedded]` (EXIF DateTimeOriginal / DateTime).
+- `Evidence::exif(path)` parses TIFF/JPEG IFD directories with strict
+  bounds checks on every offset, little/big endian support, and a
+  `QSet<qint64> visited` set to guard against malformed circular offsets.
+
+6. Hex Viewer & Buffered Search (`src/ui/Tools.cpp`, `Evidence.cpp`)
+--------------------------------------------------------------------
+- `MainWindow::showHex(offset)` opens the selected working copy (or an
+  externally selected file) strictly in `QIODevice::ReadOnly` mode,
+  seeks to a 16-byte aligned offset, and reads only 4096 bytes (4 KB)
+  at a time. This keeps memory usage constant even on multi-GB files.
+- `Evidence::find(path, needle, from)` scans in 1 MB chunks while
+  retaining `needle.size() - 1` trailing bytes as an overlap window so
+  patterns split across chunk boundaries are still found.
+
+7. Background Processing (`src/ui/Tools.cpp`)
+---------------------------------------------
+Slow operations (SHA-256 hashing, verified copy creation, hex search)
+run via `runBackground()` using `QtConcurrent::run()` paired with a
+`QFutureWatcher`, an application-modal `QProgressDialog`, and a local
+`QEventLoop`. The UI stays responsive and the user can cancel cleanly.
+
+8. Reports (`src/reports/Report.cpp`)
+-------------------------------------
+All exporters write through `QSaveFile`, which writes to a temporary
+file and atomically commits only when successful.
+- `Report::csv()` quotes every field and prefixes spreadsheet formula
+  characters (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'` via
+  `Evidence::csv()` to block CSV formula injection.
+- `Report::pdf()` builds clean HTML tables (escaping every database
+  string with `toHtmlEscaped()`) and prints them to an A4 PDF via
+  `QPdfWriter` and `QTextDocument`.
+- `Report::manifest()` emits standard `<sha256>  <original_path>` lines.
+
+9. Dark Theme & Custom Widgets (`src/ui/Theme.h`, `src/ui/Layout.cpp`)
+----------------------------------------------------------------------
+- All colors are defined once in `namespace Theme`.
+- `Theme::stylesheet()` styles buttons, tables, cards, tabs, scrollbars,
+  inputs, status badges, and navigation consistently across the app.
+- `Theme::IntegrityDonut` is a custom `QWidget` subclass using `QPainter`
+  with antialiasing to draw live proportional arcs for MATCH, MISMATCH,
+  UNREADABLE, and Not verified evidence counts.
+- `CaseDialog` encapsulates create/edit form validation cleanly outside
+  `MainWindow`.
+
+10. Automated Verification (`tests/`)
+-------------------------------------
+- `tests/test_core.cpp`: NIST SHA-256 vectors ("abc" and empty file),
+  missing-file safety, cross-chunk search, PNG-disguised-as-TXT mismatch
+  detection, TIFF EXIF extraction, CSV escaping, SQLite CRUD & foreign keys.
+- `tests/test_ui.cpp`: Exercises all 9 pages, metadata analysis, hash
+  verification, CSV/PDF/manifest export, hex search, safeguarded case
+  deletion, and asserts the original evidence file remains untouched.

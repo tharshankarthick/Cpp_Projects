@@ -1,0 +1,13 @@
+AUTOMATED (Qt Creator Tests pane, or ctest in the build folder)
+core: SHA-256 vector, copy, missing file, chunk-boundary search, EXIF, CSV safety, foreign keys.
+ui: visits all pages, Analyze selected, Verify hash, Next page, CSV/PDF export, hex search, case deletion.
+
+MANUAL (expected result)
+New case -> appears in table and timeline.      Rename/close -> closed case refuses import.
+Import empty, large, locked file -> imported, stays responsive, clear error.
+Import folder, then Cancel -> remaining files skipped.
+Verify -> MATCH. Edit the working copy by hand -> MISMATCH.
+Hex search text and bytes -> jumps to the page.   Compare same/different files.
+Export CSV, PDF, manifest -> open and check.      Delete case -> originals remain.
+Restart -> data and investigator name persist.
+Database check: open forensight.db in DB Browser for SQLite (app data folder).
